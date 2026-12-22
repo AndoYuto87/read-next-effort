@@ -37,6 +37,12 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], store: Record<str
   })
   on('turn.complete', () => ({ text: '' }))
   on('session.end', () => ({ sessionId: 's' }))
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: '本体の指示', scope: 'shared' }] }))
+}
+
+async function compose($: Engine): Promise<string[]> {
+  const r = await $.prompt.compose({ model: 'opus', promptModel: 'opus', surfaces: [], tools: [], outputStyle: null, traits: [] })
+  return r.sections.map(s => s.id)
 }
 
 const start = ($: Parameters<Parameters<typeof test>[1]>[0]) =>
@@ -158,4 +164,19 @@ test('/clear 以外の終わり方では値を消さない', async ($, on) => {
   await turn($, 'a', { answer: 'next_effort:low' })
   await $.session.end({ reason: 'other' } as never)
   expect(await turn($, 'b')).toEqual(['low'])
+})
+
+test('on なら、指示の最後に節を1つ足す', async ($, on) => {
+  engine(on)
+  await start($)
+  expect(await compose($)).toEqual(['intro', 'read-next-effort:next-effort'])
+})
+
+test('off なら節を足さず、on に戻すと足す', async ($, on) => {
+  engine(on)
+  await start($)
+  await run($, 'off')
+  expect(await compose($)).toEqual(['intro'])
+  await run($, 'on')
+  expect(await compose($)).toEqual(['intro', 'read-next-effort:next-effort'])
 })

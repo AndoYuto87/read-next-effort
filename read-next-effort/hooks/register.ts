@@ -3,6 +3,13 @@ import { readNextEffort } from './read'
 
 const COMMAND = 'read-next-effort'
 
+// Claude への指示に足す節。返事の最後の行に、次のターンの effort を書かせる
+const SECTION = {
+  id: `${COMMAND}:next-effort`,
+  text: '返事の最後の行に、人の次の返事で始まる作業に要る考える量を、`next_effort:<low|medium|high>` の形で1行だけ書く。選択肢を出したときは、おすすめの選択肢の作業で見積もる。この行は read-next-effort の mod が読み、次のターンの effort を切り替える。サブエージェントとして動いているときは書かない。',
+  scope: 'session',
+} as const
+
 // メインスレッドだけを見る。値はこのセッションの間だけ持ち、読み直しで消える
 let nextEffort: ModelEffort | undefined // 前の返事に書かれた、次のターンの effort。undefined なら書き換えない
 let level: ModelEffort | undefined // このターンで使う effort。off のときは undefined
@@ -22,7 +29,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
-      description: 'nexteffort の読み取りを on / off する',
+      description: 'next_effort の読み取りを on / off する',
       argumentHint: 'on|off',
     })
     showStatus($, await isOn($))
@@ -43,6 +50,13 @@ export const register: Register = on => {
     return { text: `${COMMAND}: ${arg}` }
   // 保存に失敗しても、エラーで止めずに知らせるだけにする
   }).catch(() => ({ text: `${COMMAND}: 切り替えに失敗しました` }))
+
+  on('prompt.compose', async ($, e, next) => {
+    const r = await next(e)
+    // off の間は、使われない行を書かせないよう足さない
+    if (!(await isOn($))) return r
+    return { ...r, sections: [...r.sections, SECTION] }
+  })
 
   // 人の依頼が届いたら、前の返事から読んだ値をこのターンの effort にする。サブエージェントのターンは触らない
   on('turn.start', async ($, e, next) => {
