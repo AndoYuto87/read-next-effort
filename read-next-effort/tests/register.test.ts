@@ -51,10 +51,10 @@ const start = ($: Parameters<Parameters<typeof test>[1]>[0]) =>
 const run = ($: Parameters<Parameters<typeof test>[1]>[0], args: string) =>
   $.command.run({ command: 'read-next-effort', args, origin: { kind: 'composer' }, presentation: { layout: 'main', columns: 80 } } as never)
 
-test('off にすると「read-next-effort: off」と出す', async ($, on) => {
+test('off にすると「off」と返し、入力欄の上に「read-next-effort: off」と出す', async ($, on) => {
   engine(on)
   await start($)
-  expect(await run($, 'off')).toMatchObject({ text: 'read-next-effort: off' })
+  expect(await run($, 'off')).toMatchObject({ text: 'off' })
   expect(status).toBe('read-next-effort: off')
 })
 

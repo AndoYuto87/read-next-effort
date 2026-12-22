@@ -47,9 +47,10 @@ export const register: Register = on => {
     // 切り替えたら、次に行のある返事が来るまで書き換えない
     nextEffort = undefined
     showStatus($, arg === 'on')
-    return { text: `${COMMAND}: ${arg}` }
+    // Claude Code が返事の頭に mod の名前を付けるので、ここでは名前を付けない
+    return { text: arg }
   // 保存に失敗しても、エラーで止めずに知らせるだけにする
-  }).catch(() => ({ text: `${COMMAND}: 切り替えに失敗しました` }))
+  }).catch(() => ({ text: '切り替えに失敗しました' }))
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
