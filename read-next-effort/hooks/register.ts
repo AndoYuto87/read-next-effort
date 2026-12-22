@@ -1,7 +1,14 @@
 import type { EngineInterface, ModelEffort, Register } from 'claude-code'
+import { buildPrompt, readVerdict, RULES, type Verdict } from './judge'
 import { type NextEffort, readNextEffort } from './read'
 
 const COMMAND = 'read-next-effort'
+
+// Haiku の返事を待つ長さ(決めたこと B4)
+const JUDGE_TIMEOUT_MS = 4000
+
+// バックグラウンドの作業の完了通知。人の返事ではないので Haiku に比べさせない(決めたこと B6)
+const NOTIFICATION = '<task-notification>'
 
 // Claude への指示に足す節。返事の最後の行に、次のターンの effort を書かせる
 const SECTION = {
@@ -19,9 +26,26 @@ async function isOn($: EngineInterface): Promise<boolean> {
   return (await $.store.get('enabled')) !== false
 }
 
-function showStatus($: EngineInterface, on: boolean): void {
+// shown は出す段階。返事のあとは次のターンの見積もり、ターンの始まりは実際に使う段階を渡す
+function showStatus($: EngineInterface, on: boolean, shown = nextEffort?.level): void {
   if (!on) return void $.ui.status(`${COMMAND}: off`)
-  $.ui.status(nextEffort ? `effort: ${nextEffort.level}` : undefined)
+  $.ui.status(shown ? `effort: ${shown}` : undefined)
+}
+
+// 人の返事が、やろうとしていた作業とズレているかを Haiku に聞く。間に合わない・読めないときは undefined
+async function judge($: EngineInterface, task: string, reply: string): Promise<Verdict | undefined> {
+  try {
+    const r = await $.model.complete({
+      model: 'haiku',
+      system: RULES,
+      prompt: buildPrompt(task, reply),
+      maxTokens: 16,
+      timeoutMs: JUDGE_TIMEOUT_MS,
+    })
+    return r.isAnswered ? readVerdict(r.text) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export const register: Register = on => {
@@ -62,7 +86,18 @@ export const register: Register = on => {
   // 人の依頼が届いたら、前の返事から読んだ値をこのターンの effort にする。サブエージェントのターンは触らない
   on('turn.start', async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
-    level = (await isOn($)) ? nextEffort?.level : undefined
+    if (!(await isOn($))) {
+      level = undefined
+      return next(e)
+    }
+    level = nextEffort?.level
+    // 返事が、Claude のやろうとしていた作業とズレていたら、Haiku の選んだ段階で動く
+    const text = e.text.trim()
+    if (nextEffort?.task && text !== '' && !text.startsWith(NOTIFICATION)) {
+      const verdict = await judge($, nextEffort.task, text)
+      if (verdict && verdict !== 'same') level = verdict
+      showStatus($, true, level)
+    }
     return next(e)
   })
 
