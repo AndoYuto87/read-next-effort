@@ -1,0 +1,1 @@
+{ "name": "read-next-effort", "version": "0.1.0", "description": "Claude が返事の最後に書いた next_effort を読んで、次のターンの effort を切り替える", "author": { "name": "AndoYuto87" }, "license": "MIT" }

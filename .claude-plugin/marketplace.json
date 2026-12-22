@@ -1,0 +1,6 @@
+{
+  "name": "read-next-effort",
+  "description": "read-next-effort を配るマーケットプレイス",
+  "owner": { "name": "AndoYuto87" },
+  "plugins": [{ "name": "read-next-effort", "source": "./read-next-effort" }]
+}
