@@ -1,17 +1,17 @@
 import type { EngineInterface, ModelEffort, Register } from 'claude-code'
-import { readNextEffort } from './read'
+import { type NextEffort, readNextEffort } from './read'
 
 const COMMAND = 'read-next-effort'
 
 // Claude への指示に足す節。返事の最後の行に、次のターンの effort を書かせる
 const SECTION = {
   id: `${COMMAND}:next-effort`,
-  text: '返事の最後の行に、人の次の返事で始まる作業に要る考える量を、`next_effort:<low|medium|high>` の形で1行だけ書く。選択肢を出したときは、おすすめの選択肢の作業で見積もる。この行は read-next-effort の mod が読み、次のターンの effort を切り替える。サブエージェントとして動いているときは書かない。',
+  text: '返事の最後の行に、人の次の返事で始まる作業に要る考える量と、その作業を一言(10字ほど)で、`next_effort:<low|medium|high> <作業>` の形で1行だけ書く。選択肢を出したときは、おすすめの選択肢の作業で見積もる。この行は read-next-effort の mod が読み、次のターンの effort を切り替える。サブエージェントとして動いているときは書かない。',
   scope: 'session',
 } as const
 
 // メインスレッドだけを見る。値はこのセッションの間だけ持ち、読み直しで消える
-let nextEffort: ModelEffort | undefined // 前の返事に書かれた、次のターンの effort。undefined なら書き換えない
+let nextEffort: NextEffort | undefined // 前の返事に書かれた、次のターンの effort と作業の一言。undefined なら書き換えない
 let level: ModelEffort | undefined // このターンで使う effort。off のときは undefined
 
 // on / off は次のセッションにも残す。初期は on
@@ -21,7 +21,7 @@ async function isOn($: EngineInterface): Promise<boolean> {
 
 function showStatus($: EngineInterface, on: boolean): void {
   if (!on) return void $.ui.status(`${COMMAND}: off`)
-  $.ui.status(nextEffort ? `effort: ${nextEffort}` : undefined)
+  $.ui.status(nextEffort ? `effort: ${nextEffort.level}` : undefined)
 }
 
 export const register: Register = on => {
@@ -62,7 +62,7 @@ export const register: Register = on => {
   // 人の依頼が届いたら、前の返事から読んだ値をこのターンの effort にする。サブエージェントのターンは触らない
   on('turn.start', async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
-    level = (await isOn($)) ? nextEffort : undefined
+    level = (await isOn($)) ? nextEffort?.level : undefined
     return next(e)
   })
 
