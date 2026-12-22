@@ -1,6 +1,11 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, ModelEffort, Register } from 'claude-code'
+import { readNextEffort } from './read'
 
 const COMMAND = 'read-next-effort'
+
+// メインスレッドだけを見る。値はこのセッションの間だけ持ち、読み直しで消える
+let nextEffort: ModelEffort | undefined // 前の返事に書かれた、次のターンの effort。undefined なら書き換えない
+let level: ModelEffort | undefined // このターンで使う effort。off のときは undefined
 
 // on / off は次のセッションにも残す。初期は on
 async function isOn($: EngineInterface): Promise<boolean> {
@@ -8,7 +13,8 @@ async function isOn($: EngineInterface): Promise<boolean> {
 }
 
 function showStatus($: EngineInterface, on: boolean): void {
-  $.ui.status(on ? undefined : `${COMMAND}: off`)
+  if (!on) return void $.ui.status(`${COMMAND}: off`)
+  $.ui.status(nextEffort ? `effort: ${nextEffort}` : undefined)
 }
 
 export const register: Register = on => {
@@ -16,7 +22,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
-      description: 'next_effort の読み取りを on / off する',
+      description: 'nexteffort の読み取りを on / off する',
       argumentHint: 'on|off',
     })
     showStatus($, await isOn($))
@@ -31,8 +37,43 @@ export const register: Register = on => {
       return { text: `今は ${now} です。/${COMMAND} on か off で切り替えます` }
     }
     await $.store.set('enabled', arg === 'on')
+    // 切り替えたら、次に行のある返事が来るまで書き換えない
+    nextEffort = undefined
     showStatus($, arg === 'on')
     return { text: `${COMMAND}: ${arg}` }
   // 保存に失敗しても、エラーで止めずに知らせるだけにする
   }).catch(() => ({ text: `${COMMAND}: 切り替えに失敗しました` }))
+
+  // 人の依頼が届いたら、前の返事から読んだ値をこのターンの effort にする。サブエージェントのターンは触らない
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    level = (await isOn($)) ? nextEffort : undefined
+    return next(e)
+  })
+
+  // モデルに聞くたびに、このターンの effort で送る。effort を取らないモデルは触らない
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId !== undefined || level === undefined || e.effort === undefined) return yield* next(e)
+    return yield* next({ ...e, effort: level })
+  })
+
+  // 返事が終わったら、最後の行から次のターンの effort を読む
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      // 行が無ければ undefined になり、次のターンは設定どおりで動く
+      nextEffort = readNextEffort(e.answer)
+      showStatus($, await isOn($))
+    }
+    return next(e)
+  })
+
+  // /clear のあとは別の作業を始めることが多いので、切る前の値を消して設定どおりに戻す
+  on('session.end', async ($, e, next) => {
+    if (e.reason === 'clear') {
+      nextEffort = undefined
+      level = undefined
+      showStatus($, await isOn($))
+    }
+    return next(e)
+  })
 }
