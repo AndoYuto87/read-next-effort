@@ -4,10 +4,10 @@ import { type NextEffort, readNextEffort } from './read'
 
 const COMMAND = 'read-next-effort'
 
-// Haiku の返事を待つ長さ(決めたこと B4)
+// Haiku の返事を待つ長さ
 const JUDGE_TIMEOUT_MS = 4000
 
-// バックグラウンドの作業の完了通知。人の返事ではないので Haiku に比べさせない(決めたこと B6)
+// バックグラウンドの作業の完了通知。人の返事ではないので Haiku に比べさせない
 const NOTIFICATION = '<task-notification>'
 
 // Claude への指示に足す節。返事の最後の行に、次のターンの effort を書かせる
