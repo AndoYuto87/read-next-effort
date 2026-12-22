@@ -12,7 +12,16 @@ Claude が返事の最後の行に `next_effort:medium` のように書くと、
 | off にしている | 設定どおり(書き換えない) | `read-next-effort: off` |
 | サブエージェントのターン/effort を取らないモデル | 触らない | 変えない |
 
-読むのは、空行を除いた最後の行だけです。返事の途中(例やコードブロックの中)に同じ形の文字があっても使いません。段階は `low` / `medium` / `high` / `xhigh` / `max` を読みます。コロンのあとの空白と、前後のバッククォート(`` `next_effort:medium` ``)は許します。
+### どの行を読むか
+
+読むのは、空行を除いた最後の行だけです。
+
+| 返事の最後の行 | 読むか | 備考 |
+|---|---|---|
+| `next_effort:low`/`next_effort:medium`/`next_effort:high` | ○ | ふつうはこの3つです。指示でこの3つから選ばせるので、上限は high です |
+| `next_effort: medium`/`` `next_effort:medium` `` | ○ | コロンのあとの空白と、前後のバッククォートは許します |
+| `next_effort:xhigh`/`next_effort:max` | ○ | 指示では選ばせませんが、Claude が指示を守らずに書いたときは、そのまま使います |
+| 返事の途中(例やコードブロックの中)にだけある | × | 最後の行でなければ使いません |
 
 ## Claude への指示
 
@@ -54,6 +63,15 @@ on / off は次のセッションにも残ります。on にし直したとき�
 ```
 claude plugin marketplace add AndoYuto87/read-next-effort
 claude plugin install read-next-effort@read-next-effort
+```
+
+## 更新のしかた
+
+GitHub の新しい版に入れ替えます。入れ替えたあとは、Claude Code を起動し直してください。
+
+```
+claude plugin marketplace update read-next-effort
+claude plugin update read-next-effort@read-next-effort
 ```
 
 ## テスト
